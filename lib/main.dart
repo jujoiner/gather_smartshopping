@@ -1,30 +1,42 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
+
+import 'AuthCRUD/auth_service.dart';
 import 'RecipeCRUD/delete_recipe.dart';
 import 'list_page.dart';
+import 'profile_page.dart';
 import 'recipe_page.dart';
 import 'recipes.dart';
 
 export 'list_page.dart' show GatherShoppingList;
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   runApp(const MainApp());
 }
 
 class MainApp extends StatelessWidget {
-  const MainApp({super.key});
+  const MainApp({super.key, this.authService});
+
+  final AuthService? authService;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       theme: ThemeData(colorSchemeSeed: const Color.fromARGB(255, 95, 255, 0)),
-      home: const GatherAppBar(),
+      home: GatherAppBar(authService: authService),
     );
   }
 }
 
 class GatherAppBar extends StatefulWidget {
-  const GatherAppBar({super.key});
+  const GatherAppBar({super.key, this.authService});
+
+  final AuthService? authService;
 
   @override
   State<GatherAppBar> createState() => _GatherAppBarState();
@@ -32,8 +44,13 @@ class GatherAppBar extends StatefulWidget {
 
 class _GatherAppBarState extends State<GatherAppBar>
     with SingleTickerProviderStateMixin {
+  static const int _profileTabIndex = 2;
+
   late final TabController _tabController;
+  late final AuthService _authService;
+  late final StreamSubscription<AuthUser?> _authSubscription;
   final GlobalKey<ListsPageState> _listsPageKey = GlobalKey<ListsPageState>();
+  bool _isSignedIn = false;
   final List<RecipeData> _recipes = <RecipeData>[
     const RecipeData(
       name: 'Recipe 1',
@@ -45,8 +62,47 @@ class _GatherAppBarState extends State<GatherAppBar>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this)
-      ..addListener(_handleTabChange);
+    _authService = widget.authService ?? FirebaseAuthService();
+    _tabController = TabController(
+      length: 3,
+      initialIndex: _profileTabIndex,
+      vsync: this,
+    )..addListener(_handleTabChange);
+    _authSubscription = _authService.authStateChanges.listen(
+      _handleAuthStateChange,
+      onError: _handleAuthStateError,
+    );
+  }
+
+  void _handleAuthStateChange(AuthUser? user) {
+    if (!mounted) {
+      return;
+    }
+
+    final bool isSignedIn = user != null;
+    if (!isSignedIn && _tabController.index != _profileTabIndex) {
+      _tabController.animateTo(_profileTabIndex);
+    }
+    if (_isSignedIn != isSignedIn) {
+      setState(() {
+        _isSignedIn = isSignedIn;
+      });
+    }
+  }
+
+  void _handleAuthStateError(Object error, StackTrace stackTrace) {
+    if (!mounted) {
+      return;
+    }
+
+    if (_tabController.index != _profileTabIndex) {
+      _tabController.animateTo(_profileTabIndex);
+    }
+    if (_isSignedIn) {
+      setState(() {
+        _isSignedIn = false;
+      });
+    }
   }
 
   void _handleTabChange() {
@@ -55,6 +111,7 @@ class _GatherAppBarState extends State<GatherAppBar>
 
   @override
   void dispose() {
+    unawaited(_authSubscription.cancel());
     _tabController
       ..removeListener(_handleTabChange)
       ..dispose();
@@ -119,15 +176,11 @@ class _GatherAppBarState extends State<GatherAppBar>
 
   @override
   Widget build(BuildContext context) {
-    final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    final Color oddItemColor = colorScheme.primary.withValues(alpha: 0.05);
-    final Color evenItemColor = colorScheme.primary.withValues(alpha: 0.15);
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Gather'),
         actions: <Widget>[
-          if (_tabController.index == 0)
+          if (_isSignedIn && _tabController.index == 0)
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: ElevatedButton(
@@ -135,7 +188,7 @@ class _GatherAppBarState extends State<GatherAppBar>
                 child: const Text('New List'),
               ),
             ),
-          if (_tabController.index == 1)
+          if (_isSignedIn && _tabController.index == 1)
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: ElevatedButton(
@@ -151,15 +204,29 @@ class _GatherAppBarState extends State<GatherAppBar>
         shadowColor: Theme.of(context).shadowColor,
         bottom: TabBar(
           controller: _tabController,
+          onTap: (int index) {
+            if (!_isSignedIn && index != _profileTabIndex) {
+              _tabController.animateTo(_profileTabIndex);
+            }
+          },
           tabs: <Widget>[
-            Tab(icon: const Icon(Icons.shopping_cart), text: 'Lists'),
-            Tab(icon: const Icon(Icons.restaurant), text: 'Recipes'),
-            Tab(icon: const Icon(Icons.settings), text: 'Settings'),
+            Tab(
+              icon: Icon(
+                _isSignedIn ? Icons.shopping_cart : Icons.lock_outline,
+              ),
+              text: 'Lists',
+            ),
+            Tab(
+              icon: Icon(_isSignedIn ? Icons.restaurant : Icons.lock_outline),
+              text: 'Recipes',
+            ),
+            Tab(icon: const Icon(Icons.person_outline), text: 'Profile'),
           ],
         ),
       ),
       body: TabBarView(
         controller: _tabController,
+        physics: _isSignedIn ? null : const NeverScrollableScrollPhysics(),
         children: <Widget>[
           ListsPage(key: _listsPageKey),
           ListView.builder(
@@ -181,15 +248,7 @@ class _GatherAppBarState extends State<GatherAppBar>
               );
             },
           ),
-          ListView.builder(
-            itemCount: 5,
-            itemBuilder: (BuildContext context, int index) {
-              return ListTile(
-                tileColor: index.isOdd ? oddItemColor : evenItemColor,
-                title: Text('titles[2] $index'),
-              );
-            },
-          ),
+          ProfilePage(authService: _authService),
         ],
       ),
     );

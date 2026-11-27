@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "926652276142",
+    "project_id": "gather-shopping",
+    "storage_bucket": "gather-shopping.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:926652276142:android:d82576c90281450c957c3f",
+        "android_client_info": {
+          "package_name": "com.example.gather_smartshopping"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC4WLJXv0IwPdna2FhKxFKRDlstimW1D4w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

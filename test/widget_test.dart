@@ -8,8 +8,37 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:gather_smartshopping/AuthCRUD/auth_service.dart';
 import 'package:gather_smartshopping/main.dart';
 import 'package:gather_smartshopping/recipes.dart';
+
+class _SignedInAuthService implements AuthService {
+  @override
+  Stream<AuthUser?> get authStateChanges =>
+      Stream<AuthUser?>.value(const AuthUser(email: 'test@example.com'));
+
+  @override
+  Future<void> signIn({
+    required String email,
+    required String password,
+  }) async {}
+
+  @override
+  Future<void> signUp({
+    required String email,
+    required String password,
+  }) async {}
+
+  @override
+  Future<void> signOut() async {}
+}
+
+Future<void> pumpSignedInApp(WidgetTester tester) async {
+  await tester.pumpWidget(MainApp(authService: _SignedInAuthService()));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Lists'));
+  await tester.pumpAndSettle();
+}
 
 Future<void> addShoppingList(
   WidgetTester tester, {
@@ -34,7 +63,7 @@ void main() {
   testWidgets('New List creates a card from the entered details', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const MainApp());
+    await pumpSignedInApp(tester);
 
     expect(find.byType(GatherShoppingList), findsOneWidget);
     expect(find.text('New List'), findsOneWidget);
@@ -69,7 +98,7 @@ void main() {
   testWidgets('New Recipe creates a recipe from the Recipes screen', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const MainApp());
+    await pumpSignedInApp(tester);
     await tester.tap(find.text('Recipes'));
     await tester.pumpAndSettle();
 
@@ -126,7 +155,7 @@ void main() {
   testWidgets('Recipe card edits the selected recipe', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const MainApp());
+    await pumpSignedInApp(tester);
     await tester.tap(find.text('Recipes'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('New Recipe'));
@@ -174,7 +203,7 @@ void main() {
   testWidgets(
     'Recipe card deletes only the selected recipe after confirmation',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const MainApp());
+      await pumpSignedInApp(tester);
       await tester.tap(find.text('Recipes'));
       await tester.pumpAndSettle();
 
@@ -194,7 +223,7 @@ void main() {
   testWidgets('Recipe detail edits and deletes ingredients', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const MainApp());
+    await pumpSignedInApp(tester);
     await tester.tap(find.text('Recipes'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('New Recipe'));
@@ -253,7 +282,7 @@ void main() {
   testWidgets('Recipe detail adds ingredients to the recipe', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const MainApp());
+    await pumpSignedInApp(tester);
     await tester.tap(find.text('Recipes'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Recipe 1'));
@@ -283,7 +312,7 @@ void main() {
   });
 
   testWidgets('Recipe card opens its detail page', (WidgetTester tester) async {
-    await tester.pumpWidget(const MainApp());
+    await pumpSignedInApp(tester);
     await tester.tap(find.text('Recipes'));
     await tester.pumpAndSettle();
 
@@ -298,7 +327,7 @@ void main() {
   testWidgets('Shopping list card opens detail page and accepts items', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const MainApp());
+    await pumpSignedInApp(tester);
 
     await tester.tap(find.text('The Enchanted Nightingale'));
     await tester.pumpAndSettle();
@@ -323,7 +352,7 @@ void main() {
   testWidgets('Item edit and delete affect only the selected item', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const MainApp());
+    await pumpSignedInApp(tester);
     await tester.tap(find.text('The Enchanted Nightingale'));
     await tester.pumpAndSettle();
 
@@ -363,7 +392,7 @@ void main() {
   testWidgets('Edit updates only the selected list', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const MainApp());
+    await pumpSignedInApp(tester);
     await addShoppingList(
       tester,
       title: 'Second list',
@@ -394,7 +423,7 @@ void main() {
   testWidgets('Delete removes only the selected list', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const MainApp());
+    await pumpSignedInApp(tester);
     await addShoppingList(
       tester,
       title: 'Second list',

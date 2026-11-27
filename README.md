@@ -14,3 +14,10 @@ A few resources to get you started if this is your first Flutter project:
 For help getting started with Flutter development, view the
 [online documentation](https://docs.flutter.dev/), which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
+
+## Firebase Authentication
+
+The Profile tab uses Firebase Authentication with email and password. In the
+Firebase console, enable **Authentication > Sign-in method > Email/Password**
+for the Firebase project configured in `lib/firebase_options.dart`. Re-run
+`flutterfire configure` if you add another supported platform.
