@@ -1,23 +1,36 @@
-# gather_smartshopping
+# Gather Smart Shopping
 
-A new Flutter project.
+Gather helps you organize shopping lists and recipes. Sign in or create an
+account from the Profile tab to unlock the Lists and Recipes tabs. Lists and
+recipes are currently stored in app memory, so they do not persist between
+app runs.
 
-## Getting Started
+## Run the app
 
-This project is a starting point for a Flutter application.
+### Requirements
 
-A few resources to get you started if this is your first Flutter project:
+- Flutter with a Dart SDK compatible with the constraint in `pubspec.yaml`
+- A configured Firebase project and platform configuration in
+  `lib/firebase_options.dart`
+- Email/Password enabled under **Firebase Console > Authentication > Sign-in
+  method**
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+If you are connecting a different Firebase project, install the Firebase CLI
+and FlutterFire CLI, sign in, then configure the app from the project directory:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```shell
+firebase login
+dart pub global activate flutterfire_cli
+flutterfire configure
+```
 
-## Firebase Authentication
+From the project directory, fetch dependencies and start the app:
 
-The Profile tab uses Firebase Authentication with email and password. In the
-Firebase console, enable **Authentication > Sign-in method > Email/Password**
-for the Firebase project configured in `lib/firebase_options.dart`. Re-run
-`flutterfire configure` if you add another supported platform.
+```shell
+flutter pub get
+flutter devices
+flutter run
+```
+
+To select a specific device, use `flutter run -d <device-id>` with an ID shown
+by `flutter devices`.
