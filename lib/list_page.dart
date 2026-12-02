@@ -1,28 +1,31 @@
 import 'package:flutter/material.dart';
 
+import 'data/gather_data_store.dart';
 import 'list.dart';
 
-class ShoppingListData {
-  const ShoppingListData({
-    required this.title,
-    required this.subtitle,
-    this.icon = Icons.shopping_cart_outlined,
-  });
-
-  final String title;
-  final String subtitle;
-  final IconData icon;
-}
-
 class ListsPage extends StatefulWidget {
-  const ListsPage({super.key});
+  const ListsPage({super.key, required this.userId, required this.dataStore});
+
+  final String userId;
+  final GatherDataStore dataStore;
 
   @override
   ListsPageState createState() => ListsPageState();
 }
 
-class ListsPageState extends State<ListsPage> {
-  final List<ShoppingListData> _shoppingLists = <ShoppingListData>[];
+class ListsPageState extends State<ListsPage>
+    with AutomaticKeepAliveClientMixin<ListsPage> {
+  @override
+  bool get wantKeepAlive => true;
+
+  void _showError(Object error) {
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Could not save your changes: $error')),
+    );
+  }
 
   Future<void> newList() async {
     final ShoppingListData? shoppingList = await Navigator.of(context)
@@ -32,39 +35,42 @@ class ListsPageState extends State<ListsPage> {
           ),
         );
 
-    if (shoppingList == null || !mounted) {
+    if (shoppingList == null || !mounted || widget.userId.isEmpty) {
       return;
     }
 
-    setState(() {
-      _shoppingLists.add(shoppingList);
-    });
+    try {
+      await widget.dataStore.createList(widget.userId, shoppingList);
+    } catch (error) {
+      _showError(error);
+    }
   }
 
-  Future<void> editList(int index) async {
-    if (index < 0 || index >= _shoppingLists.length) {
-      return;
-    }
-
+  Future<void> editList(ShoppingListData list) async {
     final ShoppingListData? updatedList = await Navigator.of(context)
         .push<ShoppingListData>(
           MaterialPageRoute<ShoppingListData>(
             builder: (BuildContext context) =>
-                NewShoppingListPage(initialList: _shoppingLists[index]),
+                NewShoppingListPage(initialList: list),
           ),
         );
 
-    if (updatedList == null || !mounted || index >= _shoppingLists.length) {
+    if (updatedList == null || !mounted || widget.userId.isEmpty) {
       return;
     }
 
-    setState(() {
-      _shoppingLists[index] = updatedList;
-    });
+    try {
+      await widget.dataStore.updateList(
+        widget.userId,
+        updatedList.copyWith(id: list.id, items: list.items),
+      );
+    } catch (error) {
+      _showError(error);
+    }
   }
 
-  Future<void> deleteList(int index) async {
-    if (index < 0 || index >= _shoppingLists.length) {
+  Future<void> deleteList(ShoppingListData list, int index) async {
+    if (widget.userId.isEmpty) {
       return;
     }
 
@@ -72,7 +78,7 @@ class ListsPageState extends State<ListsPage> {
       context: context,
       builder: (BuildContext context) => AlertDialog(
         title: const Text('Delete list?'),
-        content: Text('Delete "${_shoppingLists[index].title}"?'),
+        content: Text('Delete "${list.title}"?'),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -87,28 +93,67 @@ class ListsPageState extends State<ListsPage> {
       ),
     );
 
-    if (shouldDelete != true || !mounted || index >= _shoppingLists.length) {
+    if (shouldDelete != true || !mounted) {
       return;
     }
 
-    setState(() {
-      _shoppingLists.removeAt(index);
-    });
+    try {
+      await widget.dataStore.deleteList(widget.userId, list.id);
+    } catch (error) {
+      _showError(error);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListView.builder(
-      itemCount: _shoppingLists.length,
-      itemBuilder: (BuildContext context, int index) {
-        return GatherShoppingList(
-          key: ValueKey<int>(index),
-          index: index,
-          shoppingList: _shoppingLists[index],
-          onEdit: () => editList(index),
-          onDelete: () => deleteList(index),
-        );
-      },
+    super.build(context);
+    if (widget.userId.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return StreamBuilder<List<ShoppingListData>>(
+      key: ValueKey<String>(widget.userId),
+      stream: widget.dataStore.watchLists(widget.userId),
+      builder:
+          (
+            BuildContext context,
+            AsyncSnapshot<List<ShoppingListData>> snapshot,
+          ) {
+            if (snapshot.hasError) {
+              return Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    const Text('Could not load your shopping lists.'),
+                    TextButton(
+                      onPressed: () => setState(() {}),
+                      child: const Text('Try again'),
+                    ),
+                  ],
+                ),
+              );
+            }
+            if (snapshot.connectionState == ConnectionState.waiting &&
+                !snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final List<ShoppingListData> lists =
+                snapshot.data ?? <ShoppingListData>[];
+            return ListView.builder(
+              itemCount: lists.length,
+              itemBuilder: (BuildContext context, int index) {
+                final ShoppingListData list = lists[index];
+                return GatherShoppingList(
+                  key: ValueKey<String>(list.id),
+                  index: index,
+                  shoppingList: list,
+                  onEdit: () => editList(list),
+                  onDelete: () => deleteList(list, index),
+                  userId: widget.userId,
+                  dataStore: widget.dataStore,
+                );
+              },
+            );
+          },
     );
   }
 }
@@ -194,12 +239,10 @@ class _NewShoppingListPageState extends State<NewShoppingListPage> {
               TextFormField(
                 key: const ValueKey<String>('list-subtitle'),
                 controller: _subtitleController,
-                decoration: const InputDecoration(labelText: 'Subtitle'),
+                decoration: const InputDecoration(
+                  labelText: 'Subtitle (optional)',
+                ),
                 textCapitalization: TextCapitalization.sentences,
-                validator: (String? value) =>
-                    value == null || value.trim().isEmpty
-                    ? 'Enter a subtitle'
-                    : null,
               ),
               const SizedBox(height: 24),
               Text(
@@ -255,63 +298,58 @@ class GatherShoppingList extends StatelessWidget {
     required this.shoppingList,
     required this.onEdit,
     required this.onDelete,
+    required this.userId,
+    required this.dataStore,
   });
 
   final int index;
   final ShoppingListData shoppingList;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final String userId;
+  final GatherDataStore dataStore;
 
   @override
   Widget build(BuildContext context) {
     return Center(
       child: Card(
         clipBehavior: Clip.antiAlias,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            InkWell(
-              onTap: () {
-                Navigator.of(context).push<void>(
-                  MaterialPageRoute<void>(
-                    builder: (BuildContext context) => ShoppingListDetailPage(
-                      title: shoppingList.title,
-                      subtitle: shoppingList.subtitle,
-                    ),
-                  ),
-                );
-              },
-              child: ListTile(
-                leading: Icon(shoppingList.icon),
-                title: Text(shoppingList.title),
-                subtitle: Text(shoppingList.subtitle),
-                trailing: const Icon(Icons.chevron_right),
+        child: InkWell(
+          onTap: () {
+            Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (BuildContext context) => ShoppingListDetailPage(
+                  shoppingList: shoppingList,
+                  userId: userId,
+                  dataStore: dataStore,
+                ),
               ),
+            );
+          },
+          child: ListTile(
+            leading: Icon(shoppingList.icon),
+            title: Text(shoppingList.title),
+            subtitle: Text(shoppingList.subtitle),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                IconButton(
+                  key: ValueKey<String>('edit-list-$index'),
+                  tooltip: 'Edit list',
+                  onPressed: onEdit,
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+                IconButton(
+                  key: ValueKey<String>('delete-list-$index'),
+                  tooltip: 'Delete list',
+                  onPressed: onDelete,
+                  color: Theme.of(context).colorScheme.error,
+                  icon: const Icon(Icons.delete_outline),
+                ),
+                const Icon(Icons.chevron_right),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.only(left: 8, right: 8, bottom: 4),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: <Widget>[
-                  TextButton.icon(
-                    key: ValueKey<String>('edit-list-$index'),
-                    onPressed: onEdit,
-                    icon: const Icon(Icons.edit_outlined),
-                    label: const Text('Edit'),
-                  ),
-                  TextButton.icon(
-                    key: ValueKey<String>('delete-list-$index'),
-                    onPressed: onDelete,
-                    style: TextButton.styleFrom(
-                      foregroundColor: Theme.of(context).colorScheme.error,
-                    ),
-                    icon: const Icon(Icons.delete_outline),
-                    label: const Text('Delete'),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

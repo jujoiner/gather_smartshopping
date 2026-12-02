@@ -6,6 +6,7 @@ import 'firebase_options.dart';
 
 import 'AuthCRUD/auth_service.dart';
 import 'RecipeCRUD/delete_recipe.dart';
+import 'data/gather_data_store.dart';
 import 'list_page.dart';
 import 'profile_page.dart';
 import 'recipe_page.dart';
@@ -20,23 +21,25 @@ Future<void> main() async {
 }
 
 class MainApp extends StatelessWidget {
-  const MainApp({super.key, this.authService});
+  const MainApp({super.key, this.authService, this.dataStore});
 
   final AuthService? authService;
+  final GatherDataStore? dataStore;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       theme: ThemeData(colorSchemeSeed: const Color.fromARGB(255, 95, 255, 0)),
-      home: GatherAppBar(authService: authService),
+      home: GatherAppBar(authService: authService, dataStore: dataStore),
     );
   }
 }
 
 class GatherAppBar extends StatefulWidget {
-  const GatherAppBar({super.key, this.authService});
+  const GatherAppBar({super.key, this.authService, this.dataStore});
 
   final AuthService? authService;
+  final GatherDataStore? dataStore;
 
   @override
   State<GatherAppBar> createState() => _GatherAppBarState();
@@ -48,21 +51,17 @@ class _GatherAppBarState extends State<GatherAppBar>
 
   late final TabController _tabController;
   late final AuthService _authService;
+  late final GatherDataStore _dataStore;
   late final StreamSubscription<AuthUser?> _authSubscription;
   final GlobalKey<ListsPageState> _listsPageKey = GlobalKey<ListsPageState>();
   bool _isSignedIn = false;
-  final List<RecipeData> _recipes = <RecipeData>[
-    const RecipeData(
-      name: 'Recipe 1',
-      ingredients: <String>[],
-      preparation: '',
-    ),
-  ];
+  String? _userId;
 
   @override
   void initState() {
     super.initState();
     _authService = widget.authService ?? FirebaseAuthService();
+    _dataStore = widget.dataStore ?? FirestoreGatherDataStore();
     _tabController = TabController(
       length: 3,
       initialIndex: _profileTabIndex,
@@ -83,9 +82,10 @@ class _GatherAppBarState extends State<GatherAppBar>
     if (!isSignedIn && _tabController.index != _profileTabIndex) {
       _tabController.animateTo(_profileTabIndex);
     }
-    if (_isSignedIn != isSignedIn) {
+    if (_isSignedIn != isSignedIn || _userId != user?.uid) {
       setState(() {
         _isSignedIn = isSignedIn;
+        _userId = user?.uid;
       });
     }
   }
@@ -101,6 +101,7 @@ class _GatherAppBarState extends State<GatherAppBar>
     if (_isSignedIn) {
       setState(() {
         _isSignedIn = false;
+        _userId = null;
       });
     }
   }
@@ -119,6 +120,9 @@ class _GatherAppBarState extends State<GatherAppBar>
   }
 
   Future<void> newRecipe() async {
+    if (_userId == null) {
+      return;
+    }
     final RecipeData? recipe = await Navigator.of(context).push<RecipeData>(
       MaterialPageRoute<RecipeData>(
         builder: (BuildContext context) => const NewRecipePage(),
@@ -129,47 +133,52 @@ class _GatherAppBarState extends State<GatherAppBar>
       return;
     }
 
-    setState(() {
-      _recipes.add(recipe);
-    });
+    try {
+      await _dataStore.createRecipe(_userId!, recipe);
+    } catch (error) {
+      _showError(error);
+    }
   }
 
-  Future<void> editRecipe(int index) async {
-    if (index < 0 || index >= _recipes.length) {
+  Future<void> editRecipe(RecipeData recipe) async {
+    final RecipeData? updatedRecipe = await openRecipeEditor(context, recipe);
+
+    if (updatedRecipe == null || !mounted || _userId == null) {
       return;
     }
 
-    final RecipeData? updatedRecipe = await openRecipeEditor(
-      context,
-      _recipes[index],
+    try {
+      await _dataStore.updateRecipe(
+        _userId!,
+        updatedRecipe.copyWith(id: recipe.id),
+      );
+    } catch (error) {
+      _showError(error);
+    }
+  }
+
+  void _showError(Object error) {
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Could not save your changes: $error')),
     );
-
-    if (updatedRecipe == null || !mounted || index >= _recipes.length) {
-      return;
-    }
-
-    setState(() {
-      _recipes[index] = updatedRecipe;
-    });
   }
 
-  Future<void> deleteRecipe(int index) async {
-    if (index < 0 || index >= _recipes.length) {
+  Future<void> deleteRecipe(RecipeData recipe, int index) async {
+    if (_userId == null) {
       return;
     }
-
-    final RecipeData recipe = _recipes[index];
     await confirmDeleteRecipe(
       context,
       recipe: recipe,
       index: index,
       onDelete: () {
-        if (!mounted || index >= _recipes.length) {
+        if (!mounted || _userId == null) {
           return;
         }
-        setState(() {
-          _recipes.removeAt(index);
-        });
+        _dataStore.deleteRecipe(_userId!, recipe.id).catchError(_showError);
       },
     );
   }
@@ -228,26 +237,70 @@ class _GatherAppBarState extends State<GatherAppBar>
         controller: _tabController,
         physics: _isSignedIn ? null : const NeverScrollableScrollPhysics(),
         children: <Widget>[
-          ListsPage(key: _listsPageKey),
-          ListView.builder(
-            itemCount: _recipes.length,
-            itemBuilder: (BuildContext context, int index) {
-              return RecipeCard(
-                recipe: _recipes[index],
-                index: index,
-                onEdit: () => editRecipe(index),
-                onDelete: () => deleteRecipe(index),
-                onRecipeChanged: (RecipeData updatedRecipe) {
-                  if (index >= _recipes.length) {
-                    return;
-                  }
-                  setState(() {
-                    _recipes[index] = updatedRecipe;
-                  });
-                },
-              );
-            },
+          ListsPage(
+            key: _listsPageKey,
+            userId: _userId ?? '',
+            dataStore: _dataStore,
           ),
+          _userId == null
+              ? const SizedBox.shrink()
+              : StreamBuilder<List<RecipeData>>(
+                  key: ValueKey<String>(_userId!),
+                  stream: _dataStore.watchRecipes(_userId!),
+                  builder:
+                      (
+                        BuildContext context,
+                        AsyncSnapshot<List<RecipeData>> snapshot,
+                      ) {
+                        if (snapshot.hasError) {
+                          return Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                const Text('Could not load your recipes.'),
+                                TextButton(
+                                  onPressed: () => setState(() {}),
+                                  child: const Text('Try again'),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+                        if (snapshot.connectionState ==
+                                ConnectionState.waiting &&
+                            !snapshot.hasData) {
+                          return const Center(
+                            child: CircularProgressIndicator(),
+                          );
+                        }
+                        final List<RecipeData> recipes =
+                            snapshot.data ?? <RecipeData>[];
+                        return ListView.builder(
+                          itemCount: recipes.length,
+                          itemBuilder: (BuildContext context, int index) {
+                            final RecipeData recipe = recipes[index];
+                            return RecipeCard(
+                              key: ValueKey<String>(recipe.id),
+                              recipe: recipe,
+                              index: index,
+                              onEdit: () => editRecipe(recipe),
+                              onDelete: () => deleteRecipe(recipe, index),
+                              onRecipeChanged: (RecipeData updatedRecipe) {
+                                if (_userId == null) {
+                                  return;
+                                }
+                                _dataStore
+                                    .updateRecipe(
+                                      _userId!,
+                                      updatedRecipe.copyWith(id: recipe.id),
+                                    )
+                                    .catchError(_showError);
+                              },
+                            );
+                          },
+                        );
+                      },
+                ),
           ProfilePage(authService: _authService),
         ],
       ),

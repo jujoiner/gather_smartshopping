@@ -1,9 +1,10 @@
 import 'package:firebase_auth/firebase_auth.dart';
 
 class AuthUser {
-  const AuthUser({required this.email});
+  const AuthUser({required this.email, this.uid});
 
   final String? email;
+  final String? uid;
 }
 
 abstract interface class AuthService {
@@ -23,9 +24,11 @@ class FirebaseAuthService implements AuthService {
   final FirebaseAuth _firebaseAuth;
 
   @override
-  Stream<AuthUser?> get authStateChanges => _firebaseAuth
-      .authStateChanges()
-      .map((User? user) => user == null ? null : AuthUser(email: user.email));
+  Stream<AuthUser?> get authStateChanges =>
+      _firebaseAuth.authStateChanges().map(
+        (User? user) =>
+            user == null ? null : AuthUser(email: user.email, uid: user.uid),
+      );
 
   @override
   Future<void> signIn({required String email, required String password}) async {

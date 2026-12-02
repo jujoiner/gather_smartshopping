@@ -12,10 +12,13 @@ import 'package:gather_smartshopping/AuthCRUD/auth_service.dart';
 import 'package:gather_smartshopping/main.dart';
 import 'package:gather_smartshopping/recipes.dart';
 
+import 'test_gather_data_store.dart';
+
 class _SignedInAuthService implements AuthService {
   @override
-  Stream<AuthUser?> get authStateChanges =>
-      Stream<AuthUser?>.value(const AuthUser(email: 'test@example.com'));
+  Stream<AuthUser?> get authStateChanges => Stream<AuthUser?>.value(
+    const AuthUser(email: 'test@example.com', uid: 'test-user'),
+  );
 
   @override
   Future<void> signIn({
@@ -34,7 +37,12 @@ class _SignedInAuthService implements AuthService {
 }
 
 Future<void> pumpSignedInApp(WidgetTester tester) async {
-  await tester.pumpWidget(MainApp(authService: _SignedInAuthService()));
+  await tester.pumpWidget(
+    MainApp(
+      authService: _SignedInAuthService(),
+      dataStore: TestGatherDataStore(),
+    ),
+  );
   await tester.pumpAndSettle();
   await tester.tap(find.text('Lists'));
   await tester.pumpAndSettle();
@@ -95,6 +103,42 @@ void main() {
     expect(find.byIcon(Icons.restaurant_outlined), findsOneWidget);
   });
 
+  testWidgets('New List can be created without a subtitle', (
+    WidgetTester tester,
+  ) async {
+    await pumpSignedInApp(tester);
+    await tester.tap(find.text('New List'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('list-title')),
+      'Quick list',
+    );
+    await tester.tap(find.text('Add List'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Quick list'), findsOneWidget);
+    expect(find.text('Enter a subtitle'), findsNothing);
+  });
+
+  testWidgets('Shopping lists remain after switching tabs', (
+    WidgetTester tester,
+  ) async {
+    await pumpSignedInApp(tester);
+    await addShoppingList(
+      tester,
+      title: 'Groceries',
+      subtitle: 'Weekly essentials',
+    );
+
+    await tester.tap(find.text('Recipes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lists'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Groceries'), findsOneWidget);
+    expect(find.text('Weekly essentials'), findsOneWidget);
+  });
+
   testWidgets('New Recipe creates a recipe from the Recipes screen', (
     WidgetTester tester,
   ) async {
@@ -145,6 +189,18 @@ void main() {
     expect(
       (tester.widget<Text>(find.text('Tomatoes')).style?.decoration),
       TextDecoration.lineThrough,
+    );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tomato soup'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Checkbox>(
+            find.byKey(const ValueKey<String>('recipe-ingredient-checkbox-0')),
+          )
+          .value,
+      isTrue,
     );
     expect(
       find.text('Simmer everything until soft, then blend.'),
@@ -347,6 +403,13 @@ void main() {
     await tester.pump();
 
     expect(find.text('Apples'), findsOneWidget);
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('The Enchanted Nightingale'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
   });
 
   testWidgets('Item edit and delete affect only the selected item', (

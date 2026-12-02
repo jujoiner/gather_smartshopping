@@ -8,6 +8,8 @@ import 'package:gather_smartshopping/AuthCRUD/sign_up_page.dart';
 import 'package:gather_smartshopping/main.dart';
 import 'package:gather_smartshopping/profile_page.dart';
 
+import 'test_gather_data_store.dart';
+
 class _FakeAuthService implements AuthService {
   _FakeAuthService({AuthUser? initialUser}) : _currentUser = initialUser {
     _stateChanges = StreamController<AuthUser?>.broadcast();
@@ -27,14 +29,14 @@ class _FakeAuthService implements AuthService {
   @override
   Future<void> signIn({required String email, required String password}) async {
     signedInEmail = email;
-    _currentUser = AuthUser(email: email);
+    _currentUser = AuthUser(email: email, uid: 'test-user');
     _stateChanges.add(_currentUser);
   }
 
   @override
   Future<void> signUp({required String email, required String password}) async {
     signedUpEmail = email;
-    _currentUser = AuthUser(email: email);
+    _currentUser = AuthUser(email: email, uid: 'test-user');
     _stateChanges.add(_currentUser);
   }
 
@@ -53,7 +55,9 @@ void main() {
   ) async {
     final _FakeAuthService authService = _FakeAuthService();
 
-    await tester.pumpWidget(MainApp(authService: authService));
+    await tester.pumpWidget(
+      MainApp(authService: authService, dataStore: TestGatherDataStore()),
+    );
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
 
@@ -85,7 +89,9 @@ void main() {
     (WidgetTester tester) async {
       final _FakeAuthService authService = _FakeAuthService();
 
-      await tester.pumpWidget(MainApp(authService: authService));
+      await tester.pumpWidget(
+        MainApp(authService: authService, dataStore: TestGatherDataStore()),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Your profile'), findsOneWidget);
       expect(find.text('New List'), findsNothing);

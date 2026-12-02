@@ -1,21 +1,11 @@
 import 'package:flutter/material.dart';
 
+import 'data/gather_data_store.dart';
 import 'RecipeCRUD/add_recipe_ingredients.dart';
 import 'RecipeCRUD/delete_recipe.dart';
 import 'RecipeCRUD/edit_recipe.dart';
 
-// Stores a recipe's name, ingredients, and preparation instructions.
-class RecipeData {
-  const RecipeData({
-    required this.name,
-    required this.ingredients,
-    required this.preparation,
-  });
-
-  final String name;
-  final List<String> ingredients;
-  final String preparation;
-}
+export 'data/gather_data_store.dart' show RecipeData;
 
 // Collects the details needed to create a recipe.
 class NewRecipePage extends StatefulWidget {
@@ -65,10 +55,22 @@ class _NewRecipePageState extends State<NewRecipePage> {
         .where((String ingredient) => ingredient.isNotEmpty)
         .toList();
 
+    final RecipeData? initialRecipe = widget.initialRecipe;
     Navigator.of(context).pop(
       RecipeData(
+        id: initialRecipe?.id ?? '',
         name: _nameController.text.trim(),
         ingredients: ingredients,
+        checkedIngredients: List<bool>.generate(ingredients.length, (
+          int index,
+        ) {
+          final int previousIndex =
+              initialRecipe?.ingredients.indexOf(ingredients[index]) ?? -1;
+          return previousIndex >= 0 &&
+                  previousIndex < initialRecipe!.checkedIngredients.length
+              ? initialRecipe.checkedIngredients[previousIndex]
+              : false;
+        }),
         preparation: _preparationController.text.trim(),
       ),
     );
@@ -169,9 +171,11 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
   void initState() {
     super.initState();
     _ingredients = List<String>.of(widget.recipe.ingredients);
-    _checkedIngredients = List<bool>.filled(
+    _checkedIngredients = List<bool>.generate(
       _ingredients.length,
-      false,
+      (int index) => index < widget.recipe.checkedIngredients.length
+          ? widget.recipe.checkedIngredients[index]
+          : false,
       growable: true,
     );
   }
@@ -185,8 +189,10 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
   void _notifyRecipeChanged() {
     widget.onRecipeChanged?.call(
       RecipeData(
+        id: widget.recipe.id,
         name: widget.recipe.name,
         ingredients: List<String>.of(_ingredients),
+        checkedIngredients: List<bool>.of(_checkedIngredients),
         preparation: widget.recipe.preparation,
       ),
     );
@@ -252,6 +258,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
                     setState(() {
                       _checkedIngredients[index] = value ?? false;
                     });
+                    _notifyRecipeChanged();
                   },
                 ),
                 title: Text(
